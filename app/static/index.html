@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Canada28 推送控制台</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .glass {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3b82f6',
+                        secondary: '#64748b',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+    <div id="app" class="container mx-auto px-4 py-8 max-w-6xl">
+        <!-- Header -->
+        <header class="flex justify-between items-center mb-8">
+            <div class="flex items-center gap-4">
+                <div class="w-12 h-12 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/20">
+                    <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
+                </div>
+                <div>
+                    <h1 class="text-2xl font-bold bg-gradient-to-r from-blue-400 to-cyan-300 bg-clip-text text-transparent">Canada28 推送</h1>
+                    <p class="text-slate-400 text-sm">控制台与状态监控</p>
+                </div>
+            </div>
+            <div class="flex gap-2">
+                <button @click="refreshAll" :disabled="loading" class="p-2 rounded-lg hover:bg-slate-800 transition-colors" title="刷新数据">
+                   <svg :class="{'animate-spin': loading}" class="w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            
+            <!-- Left Column: Status & Logs -->
+            <div class="lg:col-span-2 space-y-6">
+                <!-- Status Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="glass rounded-xl p-4">
+                        <div class="text-slate-400 text-sm mb-1">服务状态</div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-green-500"></span>
+                            <span class="text-lg font-semibold">运行中</span>
+                        </div>
+                    </div>
+                    <div class="glass rounded-xl p-4">
+                        <div class="text-slate-400 text-sm mb-1">目标群组/频道</div>
+                        <div class="font-mono text-sm truncate" :title="settings.target_chat || '未设置'">{{ settings.target_chat || '未设置' }}</div>
+                    </div>
+                    <div class="glass rounded-xl p-4">
+                        <div class="text-slate-400 text-sm mb-1">当前会话</div>
+                        <div class="font-mono text-sm truncate" :title="settings.current_session_phone">{{ settings.current_session_phone || '无' }}</div>
+                    </div>
+                </div>
+
+                <!-- Recent Logs -->
+                <div class="glass rounded-xl overflow-hidden min-h-[400px]">
+                    <div class="p-4 border-b border-slate-700/50 flex justify-between items-center">
+                        <h2 class="font-semibold flex items-center gap-2">
+                            <svg class="w-5 h-5 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                            最近 Webhook
+                        </h2>
+                        <span class="text-xs px-2 py-1 rounded bg-slate-800 text-slate-400">{{ logs.length }} 条</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-800/50 text-slate-400">
+                                <tr>
+                                    <th class="px-4 py-3">时间</th>
+                                    <th class="px-4 py-3">期号</th>
+                                    <th class="px-4 py-3">状态</th>
+                                    <th class="px-4 py-3">详情</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-700/50">
+                                <tr v-for="log in logs" :key="log.timestamp + log.body.issue" class="hover:bg-slate-800/30 transition-colors">
+                                    <td class="px-4 py-3 text-slate-400">{{ formatTime(log.timestamp) }}</td>
+                                    <td class="px-4 py-3 font-mono">{{ log.body.issue || '-' }}</td>
+                                    <td class="px-4 py-3">
+                                        <span :class="{
+                                            'bg-green-500/10 text-green-400 border-green-500/20': log.status === 'sent',
+                                            'bg-yellow-500/10 text-yellow-400 border-yellow-500/20': log.status === 'duplicate',
+                                            'bg-red-500/10 text-red-400 border-red-500/20': log.status === 'failed' || log.status === 'invalid_payload',
+                                            'bg-blue-500/10 text-blue-400 border-blue-500/20': log.status === 'received'
+                                        }" class="px-2 py-0.5 rounded text-xs border">
+                                            {{ formatStatus(log.status) }}
+                                        </span>
+                                    </td>
+                                    <td class="px-4 py-3 text-slate-400 max-w-[200px] truncate" :title="log.error || JSON.stringify(log.body)">
+                                        {{ log.error || '正常' }}
+                                    </td>
+                                </tr>
+                                <tr v-if="logs.length === 0">
+                                    <td colspan="4" class="px-4 py-8 text-center text-slate-500">暂无最近记录</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Settings -->
+            <div class="space-y-6">
+                <!-- Service Config (TG_API_ID, TG_API_HASH, TG_STRING_SESSION, TG_TARGET, WEBHOOK_TOKEN) -->
+                <div class="glass rounded-xl p-5">
+                    <h3 class="font-semibold mb-4 text-lg">服务配置</h3>
+                    <p class="text-slate-400 text-xs mb-4">填写后保存，用于 Telegram 推送与 Webhook。可从 <a href="https://my.telegram.org" target="_blank" class="text-blue-400 hover:underline">my.telegram.org</a> 获取 API 凭证。</p>
+                    <div class="space-y-3 mb-4">
+                        <div>
+                            <label class="block text-xs uppercase text-slate-500 font-bold mb-1">TG_API_ID</label>
+                            <input v-model.number="config.tg_api_id" type="text" inputmode="numeric" placeholder="数字，如 12345678"
+                                class="w-full bg-slate-800 border-slate-700 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs uppercase text-slate-500 font-bold mb-1">TG_API_HASH</label>
+                            <input v-model="config.tg_api_hash" type="text" placeholder="从 my.telegram.org 获取"
+                                class="w-full bg-slate-800 border-slate-700 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs uppercase text-slate-500 font-bold mb-1">TG_STRING_SESSION</label>
+                            <textarea v-model="config.tg_string_session" rows="2" placeholder="Telethon String Session，可用「使用 API 登录」生成"
+                                class="w-full bg-slate-800 border-slate-700 rounded px-3 py-2 text-sm font-mono text-xs focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-xs uppercase text-slate-500 font-bold mb-1">TG_TARGET</label>
+                            <input v-model="config.tg_target" type="text" placeholder="群组/频道 ID，如 -100123456789 或 @channel"
+                                class="w-full bg-slate-800 border-slate-700 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs uppercase text-slate-500 font-bold mb-1">WEBHOOK_TOKEN</label>
+                            <input v-model="config.webhook_token" type="text" placeholder="Canada-28 调用的 webhook 密钥"
+                                class="w-full bg-slate-800 border-slate-700 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                    </div>
+                    <button @click="saveConfig" :disabled="loading" class="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 py-2 rounded text-sm font-medium transition-colors">保存服务配置</button>
+                </div>
+
+                <!-- Target Settings -->
+                <div class="glass rounded-xl p-5">
+                    <h3 class="font-semibold mb-4 text-lg">推送目标配置</h3>
+                    
+                    <div class="mb-4">
+                        <label class="block text-xs uppercase text-slate-500 font-bold mb-2">目标群组/频道 ID 或用户名</label>
+                        <div class="flex gap-2">
+                            <input v-model="settings.target_chat" type="text" class="w-full bg-slate-800 border-slate-700 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="@频道名 或 -100123...">
+                            <button @click="saveTarget" class="bg-blue-600 hover:bg-blue-500 px-4 rounded text-sm font-medium transition-colors">保存</button>
+                        </div>
+                    </div>
+
+                    <div class="mb-2">
+                         <div class="flex justify-between items-center mb-2">
+                            <label class="block text-xs uppercase text-slate-500 font-bold">从对话列表选择</label>
+                            <button @click="loadChats" class="text-xs text-blue-400 hover:text-blue-300">刷新列表</button>
+                         </div>
+                        <select @change="selectChat($event)" class="w-full bg-slate-800 border-slate-700 rounded px-3 py-2 text-sm outline-none">
+                            <option value="">-- 快速选择 --</option>
+                            <option v-for="chat in chats" :key="chat.id" :value="chat.id || chat.name">
+                                {{ chat.name }} ({{ chat.type }})
+                            </option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Template Settings -->
+                <div class="glass rounded-xl p-5">
+                    <h3 class="font-semibold mb-4 text-lg">消息模板</h3>
+                    <textarea v-model="settings.message_template" rows="8" class="w-full bg-slate-800 border-slate-700 rounded px-3 py-2 text-sm font-mono focus:ring-2 focus:ring-blue-500 outline-none mb-3" placeholder="输入消息模板，可用变量见下方"></textarea>
+                    
+                    <div class="flex justify-between items-center text-xs text-slate-500 mb-4">
+                        <span>变量：{issue}、{predictions}、{time}</span>
+                        <button @click="resetTemplate" class="text-slate-400 hover:text-white">恢复默认</button>
+                    </div>
+
+                    <button @click="saveTemplate" class="w-full bg-blue-600 hover:bg-blue-500 py-2 rounded text-sm font-medium transition-colors">保存模板</button>
+                </div>
+
+                <!-- Session Management -->
+                <div class="glass rounded-xl p-5">
+                    <h3 class="font-semibold mb-4 text-lg">Telegram 账号</h3>
+                    
+                    <div v-if="Object.keys(settings.sessions || {}).length > 0" class="mb-4 space-y-2">
+                        <div v-for="(sess, phone) in settings.sessions" :key="phone" 
+                             class="flex justify-between items-center p-3 rounded bg-slate-800/50 hover:bg-slate-800 transition-colors border border-transparent"
+                             :class="{'border-blue-500/50': settings.current_session_phone === phone}">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full" :class="settings.current_session_phone === phone ? 'bg-blue-400' : 'bg-slate-600'"></span>
+                                <span class="font-mono text-sm">{{ phone }}</span>
+                            </div>
+                            <button v-if="settings.current_session_phone !== phone" @click="switchSession(phone)" class="text-xs text-slate-400 hover:text-white px-2 py-1 rounded border border-slate-600 hover:border-slate-500">切换</button>
+                            <span v-else class="text-xs text-blue-400 font-medium px-2">当前</span>
+                        </div>
+                    </div>
+                    <div v-else class="text-sm text-slate-500 text-center py-2 mb-4">暂无已保存会话</div>
+
+                    <div class="pt-4 border-t border-slate-700/50">
+                        <h4 class="text-sm font-medium mb-3">添加新会话</h4>
+                        <a href="/login" class="block w-full bg-blue-600 hover:bg-blue-500 py-2.5 rounded text-sm font-medium text-center text-white mb-3 transition-colors">
+                            使用 API ID / 密钥登录
+                        </a>
+                        <p class="text-xs text-slate-500 mb-2">或粘贴已有 String Session：</p>
+                        <input v-model="newSession.phone" type="text" placeholder="手机号（如 +8613800138000）" class="w-full bg-slate-800 border-slate-700 rounded px-3 py-2 text-sm mb-2 outline-none">
+                        <textarea v-model="newSession.string" placeholder="String Session 密钥" rows="3" class="w-full bg-slate-800 border-slate-700 rounded px-3 py-2 text-sm mb-3 outline-none font-mono text-xs"></textarea>
+                        <button @click="addSession" class="w-full bg-slate-700 hover:bg-slate-600 py-2 rounded text-sm transition-colors">保存会话</button>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, onMounted } = Vue
+
+        createApp({
+            setup() {
+                const loading = ref(false)
+                const settings = ref({
+                    target_chat: '',
+                    message_template: '',
+                    current_session_phone: null,
+                    sessions: {}
+                })
+                const logs = ref([])
+                const chats = ref([])
+                const newSession = ref({ phone: '', string: '' })
+                const config = ref({
+                    tg_api_id: 0,
+                    tg_api_hash: '',
+                    tg_string_session: '',
+                    tg_target: '',
+                    webhook_token: ''
+                })
+
+                // Helper to fetch data
+                const fetchData = async () => {
+                   loading.value = true
+                   try {
+                       const [resSettings, resLogs, resConfig] = await Promise.all([
+                           fetch('/api/settings').then(r => r.json()),
+                           fetch('/api/logs').then(r => r.json()),
+                           fetch('/api/config').then(r => r.json()).catch(() => config.value)
+                       ])
+                       settings.value = resSettings
+                       logs.value = resLogs
+                       if (resConfig && typeof resConfig.tg_api_id !== 'undefined') config.value = resConfig
+                   } catch (e) {
+                       console.error(e)
+                       alert("加载失败")
+                   } finally {
+                       loading.value = false
+                   }
+                }
+
+                const saveConfig = async () => {
+                    loading.value = true
+                    try {
+                        const payload = {
+                            tg_api_id: config.value.tg_api_id ? parseInt(config.value.tg_api_id, 10) : null,
+                            tg_api_hash: config.value.tg_api_hash || null,
+                            tg_string_session: config.value.tg_string_session || null,
+                            tg_target: config.value.tg_target || null,
+                            webhook_token: config.value.webhook_token || null
+                        }
+                        const res = await fetch('/api/config', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        })
+                        if (res.ok) {
+                            setTimeout(fetchData, 800)
+                        } else {
+                            const err = await res.json().catch(() => ({}))
+                            throw new Error(err.detail || '保存失败')
+                        }
+                    } catch (e) {
+                        alert(e.message)
+                    } finally {
+                        loading.value = false
+                    }
+                }
+
+                const loadChats = async () => {
+                    loading.value = true
+                    try {
+                        const res = await fetch('/api/chats')
+                        if (!res.ok) throw new Error(await res.text())
+                        chats.value = await res.json()
+                    } catch (e) {
+                        alert("加载对话失败：" + e.message)
+                    } finally {
+                        loading.value = false
+                    }
+                }
+
+                const saveTarget = async () => {
+                    await updateSettings({ target_chat: settings.value.target_chat })
+                }
+                
+                const saveTemplate = async () => {
+                    await updateSettings({ message_template: settings.value.message_template })
+                }
+
+                const updateSettings = async (payload) => {
+                    loading.value = true
+                    try {
+                        const res = await fetch('/api/settings', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        })
+                       if (!res.ok) throw new Error('保存失败')
+                    } catch (e) {
+                        alert(e.message)
+                    } finally {
+                        loading.value = false
+                    }
+                }
+                
+                const selectChat = (e) => {
+                    if(e.target.value) {
+                         settings.value.target_chat = e.target.value
+                    }
+                }
+
+                const resetTemplate = () => {
+                    settings.value.message_template = "🎲 **Canada-28 预测更新**\\n📌 期号：**{issue}**\\n\\n{predictions}\\n\\n⏰ 更新时间：{time}"
+                }
+
+                const addSession = async () => {
+                    if (!newSession.value.phone || !newSession.value.string) return
+                    
+                    try {
+                         const res = await fetch('/api/sessions', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                phone: newSession.value.phone,
+                                session_string: newSession.value.string
+                            })
+                        })
+                        if (res.ok) {
+                            newSession.value = { phone: '', string: '' }
+                            fetchData()
+                        }
+                    } catch (e) {
+                        alert("添加会话失败")
+                    }
+                }
+
+                const switchSession = async (phone) => {
+                     if(!confirm(`切换到 ${phone}？将重启推送客户端。`)) return
+                     
+                     try {
+                         const res = await fetch('/api/sessions/switch', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ phone })
+                        })
+                        if (res.ok) {
+                            setTimeout(fetchData, 1000) // Wait for restart
+                        } else {
+                            throw new Error(await res.json().then(d => d.detail))
+                        }
+                    } catch (e) {
+                        alert("切换失败：" + e.message)
+                    }
+                }
+
+                const formatTime = (ts) => {
+                    if (!ts) return '-'
+                    return new Date(ts * 1000).toLocaleTimeString()
+                }
+
+                const formatStatus = (status) => {
+                    const map = { sent: '已发送', duplicate: '重复', failed: '失败', invalid_payload: '无效数据', received: '已接收' }
+                    return map[status] || status
+                }
+
+                onMounted(() => {
+                    fetchData()
+                    // Auto refresh logs every 5s
+                    setInterval(() => {
+                        fetch('/api/logs').then(r => r.json()).then(d => logs.value = d)
+                    }, 5000)
+                })
+
+                return {
+                    loading, settings, logs, chats, newSession, config,
+                    refreshAll: fetchData,
+                    loadChats, saveTarget, saveTemplate, updateSettings,
+                    saveConfig, selectChat, resetTemplate, addSession, switchSession,
+                    formatTime, formatStatus
+                }
+            }
+        }).mount('#app')
+    </script>
+</body>
+</html>

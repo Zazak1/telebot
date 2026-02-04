@@ -1,0 +1,30 @@
+version: "3.8"
+
+services:
+  canada28-pusher:
+    build: .
+    container_name: canada28-telegram-pusher
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - TG_API_ID=${TG_API_ID}
+      - TG_API_HASH=${TG_API_HASH}
+      - TG_STRING_SESSION=${TG_STRING_SESSION}
+      - TG_TARGET=${TG_TARGET}
+      - WEBHOOK_TOKEN=${WEBHOOK_TOKEN}
+      - STATE_PATH=/app/data/state.json
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - MAX_BODY_BYTES=${MAX_BODY_BYTES:-200000}
+    volumes:
+      - pusher-data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  pusher-data:
+    driver: local
